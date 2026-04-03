@@ -1281,6 +1281,102 @@ def test_tool_node_parent_command_with_send() -> None:
     ]
 
 
+def test_tool_node_parent_command_with_send_preserves_updates() -> None:
+    from langchain_core.tools.base import InjectedToolCallId
+
+    @dec_tool
+    def transfer_to_alice(tool_call_id: Annotated[str, InjectedToolCallId]):
+        """Transfer to Alice"""
+        tool_message = ToolMessage(
+            content="Transferred to Alice",
+            name="transfer_to_alice",
+            tool_call_id=tool_call_id,
+        )
+        return Command(
+            goto=[Send("alice", {"messages": [tool_message]})],
+            update={"messages": [tool_message]},
+            graph=Command.PARENT,
+        )
+
+    @dec_tool
+    def transfer_to_bob(tool_call_id: Annotated[str, InjectedToolCallId]):
+        """Transfer to Bob"""
+        tool_message = ToolMessage(
+            content="Transferred to Bob",
+            name="transfer_to_bob",
+            tool_call_id=tool_call_id,
+        )
+        return Command(
+            goto=[Send("bob", {"messages": [tool_message]})],
+            update={"messages": [tool_message]},
+            graph=Command.PARENT,
+        )
+
+    tool_calls = [
+        {"args": {}, "id": "1", "name": "transfer_to_alice", "type": "tool_call"},
+        {"args": {}, "id": "2", "name": "transfer_to_bob", "type": "tool_call"},
+    ]
+
+    result = ToolNode([transfer_to_alice, transfer_to_bob]).invoke(
+        {"messages": [AIMessage("", tool_calls=tool_calls)]},
+        config=_create_config_with_runtime(),
+    )
+
+    assert result == [
+        Command(
+            goto=[
+                Send(
+                    "alice",
+                    {
+                        "messages": [
+                            ToolMessage(
+                                content="Transferred to Alice",
+                                name="transfer_to_alice",
+                                tool_call_id="1",
+                            )
+                        ]
+                    },
+                ),
+                Send(
+                    "bob",
+                    {
+                        "messages": [
+                            ToolMessage(
+                                content="Transferred to Bob",
+                                name="transfer_to_bob",
+                                tool_call_id="2",
+                            )
+                        ]
+                    },
+                ),
+            ],
+            update=[
+                (
+                    "messages",
+                    [
+                        ToolMessage(
+                            content="Transferred to Alice",
+                            name="transfer_to_alice",
+                            tool_call_id="1",
+                        )
+                    ],
+                ),
+                (
+                    "messages",
+                    [
+                        ToolMessage(
+                            content="Transferred to Bob",
+                            name="transfer_to_bob",
+                            tool_call_id="2",
+                        )
+                    ],
+                ),
+            ],
+            graph=Command.PARENT,
+        )
+    ]
+
+
 async def test_tool_node_command_remove_all_messages() -> None:
     from langchain_core.tools.base import InjectedToolCallId
 

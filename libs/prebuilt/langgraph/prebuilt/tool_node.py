@@ -883,10 +883,13 @@ class ToolNode(RunnableCallable):
                     if parent_command:
                         parent_command = replace(
                             parent_command,
+                            update=self._combine_parent_command_updates(
+                                parent_command.update, output.update
+                            ),
                             goto=cast("list[Send]", parent_command.goto) + output.goto,
                         )
                     else:
-                        parent_command = Command(graph=Command.PARENT, goto=output.goto)
+                        parent_command = output
                 else:
                     combined_outputs.append(output)
             else:
@@ -897,6 +900,20 @@ class ToolNode(RunnableCallable):
         if parent_command:
             combined_outputs.append(parent_command)
         return combined_outputs
+
+    @staticmethod
+    def _combine_parent_command_updates(
+        left: Any | None, right: Any | None
+    ) -> Any | None:
+        if left is None:
+            return right
+        if right is None:
+            return left
+
+        return [
+            *Command(update=left)._update_as_tuples(),
+            *Command(update=right)._update_as_tuples(),
+        ]
 
     def _execute_tool_sync(
         self,
